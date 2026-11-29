@@ -37,10 +37,6 @@ final class ApplicationRegistry {
         lock.lock(); defer { lock.unlock() }
         return entries.values.filter { bundleID == nil || $0.bundleID == bundleID }
     }
-    func overviewHosts() -> [Entry] {
-        lock.lock(); defer { lock.unlock() }
-        return entries.values.filter { $0.bundleID == "com.apple.WindowManager" || $0.bundleID == "com.apple.dock" }
-    }
     func element(for pid: pid_t) -> AXUIElement {
         lock.lock(); let cached = entries[pid]?.element; lock.unlock()
         if let cached { return cached }

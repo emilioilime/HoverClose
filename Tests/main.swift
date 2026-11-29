@@ -60,12 +60,6 @@ for key in 0..<256 where key != 13 {
 }
 check(unrelatedPass, "All 255 unrelated keycodes pass through in every tested phase and modifier state")
 check(event(down: false).consume, "Unrelated keys do not corrupt the suppressed W sequence")
-check(SnapshotPolicy.fresh(now: 1.1, sampled: 1, active: true), "Fresh overview snapshot permits interception")
-check(!SnapshotPolicy.fresh(now: 1.19, sampled: 1, active: true), "Stale snapshot cannot keep interception active")
-check(!SnapshotPolicy.fresh(now: 1, sampled: 1, active: false), "Inactive snapshot cannot permit interception")
-check(!SnapshotPolicy.fresh(now: 1, sampled: 2, active: true), "Future snapshot fails closed")
-check(!SnapshotPolicy.fresh(now: .nan, sampled: 1, active: true), "Invalid snapshot clock fails closed")
-check(!SnapshotPolicy.fresh(now: 1, sampled: -.infinity, active: true), "Uninitialized snapshot fails closed")
 check(TicketPolicy.valid(now: 1.2, issued: 1, enabled: true, ticketGeneration: 4, generation: 4), "Fresh ticket is eligible")
 check(!TicketPolicy.valid(now: 1.36, issued: 1, enabled: true, ticketGeneration: 4, generation: 4), "Delayed ticket cannot close a later window")
 check(!TicketPolicy.valid(now: 1.2, issued: 1, enabled: false, ticketGeneration: 4, generation: 4), "Pause cancels queued close")
@@ -78,4 +72,4 @@ let blank = [WindowIdentity(pid: 9, number: nil, title: "", bundleID: "uu")]
 check(TargetPolicy.match(number: nil, title: "", bundleID: "uu", candidates: blank) == 0, "One explicit empty title resolves within the identified app")
 check(TargetPolicy.match(number: nil, title: "", bundleID: "uu", candidates: blank + blank) == nil, "Multiple empty titles never guess")
 
-print("38 policy checks passed")
+print("32 policy checks passed")

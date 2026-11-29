@@ -23,7 +23,7 @@ enum TargetPolicy {
 
 /// Synchronous policy: no cross-process AX or UI work belongs here.
 struct InputGate {
-    private var suppressedW = false
+    private(set) var suppressedW = false
     mutating func handle(key: Int, down: Bool, commandOnly: Bool,
                          repeatKey: Bool, overviewFresh: Bool,
                          enabled: Bool) -> (consume: Bool, close: Bool) {
@@ -52,15 +52,6 @@ enum TicketPolicy {
                       ticketGeneration: UInt64, generation: UInt64) -> Bool {
         guard enabled, ticketGeneration == generation, now.isFinite, issued.isFinite else { return false }
         let age = now - issued
-        return age >= 0 && age < maximumAge
-    }
-}
-
-enum SnapshotPolicy {
-    static let maximumAge: TimeInterval = 0.18
-    static func fresh(now: TimeInterval, sampled: TimeInterval, active: Bool) -> Bool {
-        guard active, now.isFinite, sampled.isFinite else { return false }
-        let age = now - sampled
         return age >= 0 && age < maximumAge
     }
 }

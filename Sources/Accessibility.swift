@@ -29,32 +29,61 @@ struct Target {
     let title: String
     func same(as other: Target) -> Bool { pid == other.pid && CFEqual(window, other.window) && CFEqual(thumbnail, other.thumbnail) }
 }
-struct OverviewScan {
-    let started: TimeInterval
-    let active: Bool
-    let point: CGPoint
-    let target: Target?
-}
 final class WindowResolver {
     private let applications = ApplicationRegistry()
     func application(_ pid: pid_t) -> AXUIElement { applications.element(for: pid) }
-    func displays() -> [AXUIElement] {
+
+    // nil means AX could not establish whether Mission Control is visible.
+    func overview() -> [AXUIElement]? {
         var result: [AXUIElement] = []
-        func walk(_ node: AXUIElement, _ depth: Int) {
-            guard depth < 3 else { return }
-            let id = axString(node, kAXIdentifierAttribute)
-            if id == "mc.display" {
-                // Require actual Space controls, not an empty Dock 'mc' placeholder.
-                if axChildren(node).contains(where: { axString($0, kAXIdentifierAttribute) == "mc.spaces" }) { result.append(node) }
-            } else if id == "mc" || depth == 0 {
-                for child in axChildren(node) { walk(child, depth + 1) }
+        var incomplete = false
+
+        func attribute<T>(_ node: AXUIElement, _ key: String) -> T? {
+            var value: CFTypeRef?
+            switch AXUIElementCopyAttributeValue(node, key as CFString, &value) {
+            case .success:
+                return value as? T
+            case .noValue, .attributeUnsupported:
+                return nil
+            default:
+                incomplete = true
+                return nil
             }
         }
-        for host in applications.overviewHosts() {
-            walk(host.element, 0)
+
+        func children(_ node: AXUIElement) -> [AXUIElement] {
+            attribute(node, kAXChildrenAttribute) ?? []
         }
-        return result
+        func identifier(_ node: AXUIElement) -> String? {
+            attribute(node, kAXIdentifierAttribute)
+        }
+        func appendDisplay(_ node: AXUIElement) {
+            if children(node).contains(where: { identifier($0) == "mc.spaces" }) {
+                result.append(node)
+            }
+        }
+
+        let hostID = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
+            ? "com.apple.WindowManager" : "com.apple.dock"
+        let hosts = NSRunningApplication.runningApplications(withBundleIdentifier: hostID)
+        guard !hosts.isEmpty else { return nil }
+        for host in hosts {
+            for node in children(application(host.processIdentifier)) {
+                switch identifier(node) {
+                case "mc":
+                    for display in children(node) where identifier(display) == "mc.display" {
+                        appendDisplay(display)
+                    }
+                case "mc.display":
+                    appendDisplay(node)
+                default:
+                    break
+                }
+            }
+        }
+        return incomplete ? nil : result
     }
+    func displays() -> [AXUIElement] { overview() ?? [] }
     func thumbnails(_ display: AXUIElement) -> [AXUIElement] {
         axChildren(display).flatMap { child -> [AXUIElement] in
             if axString(child, kAXIdentifierAttribute) == "mc.windows" { return axChildren(child) }
@@ -135,13 +164,6 @@ final class WindowResolver {
         guard let index = TargetPolicy.match(number: number, title: title, bundleID: ownerPID == nil ? bundle : nil, candidates: identities),
               let button = axNode(ax(nodes[index], kAXCloseButtonAttribute)), (ax(button, kAXEnabledAttribute) as? Bool) == true else { return nil }
         return Target(thumbnail: thumbnail, window: nodes[index], button: button, pid: identities[index].pid, title: identities[index].title)
-    }
-    func scan() -> OverviewScan {
-        let began = uptime()
-        let point = CGEvent(source: nil)?.location ?? CGPoint(x: -99999, y: -99999)
-        let roots = displays()
-        let target = hovered(roots, at: point).flatMap(resolve)
-        return OverviewScan(started: began, active: !roots.isEmpty, point: point, target: target)
     }
     func validate(_ target: Target, at point: CGPoint) -> Bool {
         let roots = displays()
